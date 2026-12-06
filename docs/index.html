@@ -1,0 +1,838 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>kurocat-avatar-maker｜零编译专属桌宠 AI 技能</title>
+  <meta name="description" content="装进 AI 客户端即可使用：1 张照片或 1 句话，AI 自动引导下载软件、生图、抠底校准并把你的专属 Q 版分身搬上桌面敲键盘。" />
+  <style>
+    :root {
+      --bg: #faf7f2;
+      --bg-grid: rgba(24, 24, 27, 0.045);
+      --surface: #ffffff;
+      --surface-soft: #f3efe7;
+      --ink: #18181b;
+      --ink-muted: #52525b;
+      --line: #e4ded3;
+      --line-strong: #cfc6b6;
+      --accent: #e85525;
+      --accent-dark: #c74115;
+      --accent-soft: #fff1ec;
+      --cobalt: #1d4ed8;
+      --cobalt-soft: #eff6ff;
+      --mint: #0f766e;
+      --mint-soft: #ecfdf5;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --shadow-card: 0 10px 30px rgba(24, 24, 27, 0.06);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-padding-top: 84px;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      color: var(--ink);
+      background-color: var(--bg);
+      background-image: radial-gradient(var(--bg-grid) 1px, transparent 1px);
+      background-size: 22px 22px;
+      line-height: 1.7;
+      font-size: 16px;
+      overflow-x: hidden;
+    }
+
+    a {
+      color: inherit;
+    }
+
+    /* Sticky Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(250, 247, 242, 0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .topbar-inner {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: var(--ink);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 17px;
+      flex-shrink: 0;
+      box-shadow: 0 4px 12px rgba(24, 24, 27, 0.16);
+    }
+
+    .brand-title {
+      font-weight: 800;
+      font-size: 15px;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-badge {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      border: 1px solid rgba(232, 85, 37, 0.25);
+      flex-shrink: 0;
+    }
+
+    .nav-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      max-width: 100%;
+    }
+    .nav-pills::-webkit-scrollbar { display: none; }
+
+    .nav-pill {
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      padding: 6px 12px;
+      border-radius: 999px;
+      white-space: nowrap;
+      transition: background 0.16s, color 0.16s;
+    }
+
+    .nav-pill:hover {
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    /* Container */
+    .container {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 36px 20px 72px;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 16px 0 28px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent-dark);
+      background: var(--accent-soft);
+      border: 1px solid rgba(232, 85, 37, 0.24);
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      margin: 0 0 14px;
+      font-size: clamp(28px, 4.6vw, 46px);
+      line-height: 1.18;
+      letter-spacing: -0.025em;
+      font-weight: 850;
+    }
+
+    .hero-highlight {
+      color: var(--accent);
+      text-decoration: underline;
+      text-decoration-thickness: 3px;
+      text-underline-offset: 6px;
+      text-decoration-color: rgba(232, 85, 37, 0.35);
+    }
+
+    .hero-sub {
+      margin: 0 0 28px;
+      font-size: 17px;
+      color: var(--ink-muted);
+      max-width: 760px;
+    }
+
+    /* Primary Entry Card: Skill Install First */
+    .install-grid {
+      display: grid;
+      grid-template-columns: 1.38fr 1fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: var(--shadow-card);
+      min-width: 0;
+    }
+
+    .card-featured {
+      border: 2px solid var(--ink);
+      position: relative;
+    }
+
+    .card-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 6px;
+      margin-bottom: 12px;
+    }
+
+    .tag-orange { background: var(--accent); color: #fff; }
+    .tag-cobalt { background: var(--cobalt-soft); color: var(--cobalt); }
+    .tag-mint { background: var(--mint-soft); color: var(--mint); }
+
+    .card h2, .card h3 {
+      margin: 0 0 8px;
+      line-height: 1.3;
+    }
+
+    .card-desc {
+      margin: 0 0 16px;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    .prompt-box {
+      background: #18181b;
+      color: #f4f4f5;
+      border-radius: var(--radius-md);
+      padding: 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "PingFang SC", monospace;
+      font-size: 13.5px;
+      line-height: 1.65;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-wrap: anywhere;
+      border: 1px solid #27272a;
+      margin-bottom: 14px;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      padding: 11px 18px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      cursor: pointer;
+      text-decoration: none;
+      transition: transform 0.12s, background 0.15s, border-color 0.15s;
+    }
+
+    .btn:active { transform: translateY(1px); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover { background: var(--accent-dark); }
+
+    .btn-dark {
+      background: var(--ink);
+      color: #fff;
+    }
+    .btn-dark:hover { background: #27272a; }
+
+    .btn-outline {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--line-strong);
+    }
+    .btn-outline:hover {
+      background: var(--surface-soft);
+      border-color: var(--ink);
+    }
+
+    .copy-feedback {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--mint);
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .copy-feedback.show { opacity: 1; }
+
+    .manual-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .manual-item {
+      padding: 12px 14px;
+      background: var(--surface-soft);
+      border-radius: var(--radius-md);
+      border: 1px solid var(--line);
+      font-size: 13.5px;
+    }
+
+    .manual-item strong {
+      display: block;
+      font-size: 14px;
+      margin-bottom: 4px;
+    }
+
+    .mono-inline {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      background: rgba(24, 24, 27, 0.07);
+      padding: 2px 6px;
+      border-radius: 5px;
+      word-break: break-all;
+    }
+
+    /* Section */
+    .section {
+      margin-top: 48px;
+    }
+
+    .section-head {
+      margin-bottom: 20px;
+    }
+
+    .section-head h2 {
+      margin: 0 0 6px;
+      font-size: clamp(22px, 3vw, 28px);
+      letter-spacing: -0.02em;
+    }
+
+    .section-head p {
+      margin: 0;
+      color: var(--ink-muted);
+      font-size: 15px;
+    }
+
+    /* Steps Grid */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      padding: 22px;
+      min-width: 0;
+    }
+
+    .step-num {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 800;
+      color: var(--accent);
+      background: var(--accent-soft);
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .step-card h3 {
+      margin: 0 0 8px;
+      font-size: 17px;
+    }
+
+    .step-card p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    /* Human-AI Split */
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.25fr;
+      gap: 16px;
+    }
+
+    .check-list {
+      margin: 12px 0 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .check-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      font-size: 14.5px;
+    }
+
+    .dot-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 800;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .dot-human { background: var(--cobalt-soft); color: var(--cobalt); }
+    .dot-ai { background: var(--mint-soft); color: var(--mint); }
+
+    /* Client Pills */
+    .client-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .client-box {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      min-width: 0;
+    }
+
+    .client-box strong {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 15px;
+      margin-bottom: 6px;
+    }
+
+    .pill-mini {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--surface-soft);
+      color: var(--ink-muted);
+      white-space: nowrap;
+    }
+
+    .pill-mini.auto {
+      background: var(--mint-soft);
+      color: var(--mint);
+    }
+
+    .client-box p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+    }
+
+    /* Companion Runtime Box (Secondary) */
+    .runtime-card {
+      background: linear-gradient(135deg, #ffffff 0%, #f5f2eb 100%);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+
+    .runtime-info {
+      flex: 1 1 420px;
+      min-width: 0;
+    }
+
+    .runtime-info h3 {
+      margin: 0 0 6px;
+      font-size: 19px;
+    }
+
+    .runtime-info p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    /* FAQ */
+    .faq-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    details {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 14px 18px;
+    }
+
+    summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 15px;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    summary::-webkit-details-marker { display: none; }
+
+    summary::after {
+      content: "+";
+      font-size: 18px;
+      color: var(--ink-muted);
+      flex-shrink: 0;
+    }
+    details[open] summary::after { content: "−"; }
+
+    details p {
+      margin: 10px 0 0;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    /* Footer */
+    footer {
+      margin-top: 56px;
+      padding-top: 24px;
+      border-top: 1px solid var(--line);
+      font-size: 13.5px;
+      color: var(--ink-muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    footer a {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    @media (max-width: 860px) {
+      html {
+        scroll-padding-top: 122px;
+      }
+      .install-grid,
+      .split-grid,
+      .steps-grid,
+      .client-grid {
+        grid-template-columns: 1fr;
+      }
+      .topbar-inner {
+        flex-wrap: wrap;
+        padding: 10px 16px;
+        gap: 8px;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .container {
+        padding: 22px 16px 56px;
+      }
+      .card, .step-card, .runtime-card {
+        padding: 18px;
+      }
+      .btn {
+        width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark">K</span>
+        <span class="brand-title">kurocat-avatar-maker</span>
+        <span class="brand-badge">Skill v1.1.0</span>
+      </a>
+      <nav class="nav-pills" aria-label="页面导航">
+        <a class="nav-pill" href="#install">① 安装技能</a>
+        <a class="nav-pill" href="#workflow">② 三步流程</a>
+        <a class="nav-pill" href="#collab">③ 人机协同</a>
+        <a class="nav-pill" href="#runtime">④ 配套软件</a>
+        <a class="nav-pill" href="#faq">常见问题</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container" id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="eyebrow">✨ 技能先行 · 零代码、零编译打造你的桌面打字伴侣</div>
+      <h1>把 <span class="hero-highlight">AI 技能</span> 装进客户端，<br />3 分钟把你自己搬上桌面敲键盘</h1>
+      <p class="hero-sub">
+        不用学编程、不用啃教程、甚至不需要提前了解软件。只要先把这套开源 Skill 装进你的 AI 助手（WorkBuddy / Cherry Studio / Claude Code / Cursor 等），接下来 AI 会自动检查环境、提醒你下载免编译桌宠、帮你画图抠白底并换上桌面。
+      </p>
+
+      <!-- Install First Grid -->
+      <div class="install-grid" id="install">
+        <!-- Way A: Tell your AI to install -->
+        <article class="card card-featured">
+          <span class="card-tag tag-orange">方式 A · 最简单推荐</span>
+          <h2>复制一句话发给你的 AI，自动安装</h2>
+          <p class="card-desc">支持 Claude Code、WorkBuddy、Cherry Studio、Cursor、OpenCode 等桌面智能体。复制下方指令发给它，AI 会自己拉取技能并引导你开始：</p>
+          <div class="prompt-box" id="install-prompt">请帮我下载并安装开源桌宠技能 `kurocat-avatar-maker` 到本机的技能目录中：
+1. 国内高速直链（推荐）：http://zhilei.site/kurocat-avatar/kurocat-avatar-maker.zip
+2. GitHub 开源仓库：https://github.com/duzhilei951/kurocat-avatar-maker
+请自动解压并启用该技能的 `SKILL.md`；装好后立刻运行环境自检引导我开始制作我的专属桌面宠物！</div>
+          <div class="btn-row">
+            <button class="btn btn-primary" id="btn-copy-prompt" type="button">📋 一键复制安装指令</button>
+            <span class="copy-feedback" id="copy-feedback" role="status">已复制到剪贴板，去发给你的 AI 吧！</span>
+          </div>
+        </article>
+
+        <!-- Way B: Manual download -->
+        <article class="card">
+          <span class="card-tag tag-cobalt">方式 B · 直接下载技能包</span>
+          <h3>手动下载或命令行接入</h3>
+          <p class="card-desc">如果你习惯手动导入，直接下载压缩包解压放进你的客户端 <span class="mono-inline">skills/</span> 目录即可。</p>
+          <div class="btn-row" style="margin-bottom: 16px;">
+            <a class="btn btn-dark" href="https://github.com/duzhilei951/kurocat-avatar-maker/releases/download/v1.1.0/kurocat-avatar-maker.zip" download="kurocat-avatar-maker.zip">⬇ 下载技能包 (.zip · 22 KB)</a>
+            <a class="btn btn-outline" href="https://github.com/duzhilei951/kurocat-avatar-maker" target="_blank" rel="noopener">GitHub 技能仓库 ↗</a>
+          </div>
+          <ul class="manual-list">
+            <li class="manual-item">
+              <strong>命令行直装（Claude / 开源 CLI 用户）</strong>
+              <span class="mono-inline">npx skills add duzhilei951/kurocat-avatar-maker</span>
+            </li>
+            <li class="manual-item">
+              <strong>Python 轻量依赖（仅抠图对位用）</strong>
+              <span class="mono-inline">pip install pillow numpy</span>
+            </li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <!-- 3-step usage -->
+    <section class="section" id="workflow">
+      <div class="section-head">
+        <h2>装好技能后，跟 AI 对话 3 步上桌</h2>
+        <p>入口就是技能本身：AI 会按顺序陪你走完每一步，软件什么时候需要下载它也会主动提醒你。</p>
+      </div>
+      <div class="steps-grid">
+        <div class="step-card">
+          <span class="step-num">STEP 01</span>
+          <h3>技能自动体检与软件指引</h3>
+          <p>对 AI 说一句「我想做一个专属桌宠」。技能会先悄悄检查你电脑里有没有装好桌宠底座与依赖；如果没有，直接弹出免费下载链接，顺便让你同步提形象需求。</p>
+        </div>
+        <div class="step-card">
+          <span class="step-num">STEP 02</span>
+          <h3>丢 1 张照片或 1 句话</h3>
+          <p>如果你用的是 <strong>WorkBuddy</strong> 等自带画图能力的 AI，它会<strong>直接替你画出</strong>无手臂纯白底四表情；若无画图能力，AI 也会按你的描述写好可复制到即梦/豆包的专属提示词。</p>
+        </div>
+        <div class="step-card">
+          <span class="step-num">STEP 03</span>
+          <h3>看预览点头 → 自动热切换</h3>
+          <p>脚本自动泛洪抠白底（保护眼白和白衣服不穿孔）、统一 448×556 并采样袖口肤色。你看一眼定位预览图满意后，秒写入目录直接上桌敲键盘（无需编译！）。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Human-AI Collaboration -->
+    <section class="section" id="collab">
+      <div class="section-head">
+        <h2>人机协同设计：为什么这事适合封装成 Skill？</h2>
+        <p>凡是「步骤固定、规则明确」的操作，人就不该一步步手动干——人提需求，AI 跑流水线。</p>
+      </div>
+      <div class="split-grid">
+        <div class="card">
+          <span class="card-tag tag-cobalt">你只需要做（2 件小事）</span>
+          <h3>零技术负担</h3>
+          <ul class="check-list">
+            <li><span class="dot-icon dot-human">1</span><span><strong>发出原始需求</strong>：丢一张本人/萌娃/宠物照片，或说一句角色穿搭想法。</span></li>
+            <li><span class="dot-icon dot-human">2</span><span><strong>看预览拍板</strong>：检查 AI 发来的带定位十字预览图，觉得哪里偏了用大白话改一句即可。</span></li>
+          </ul>
+        </div>
+        <div class="card">
+          <span class="card-tag tag-mint">Skill 驱动 AI 自动完成（6 步流水线）</span>
+          <h3>全自动不踩坑</h3>
+          <ul class="check-list">
+            <li><span class="dot-icon dot-ai">✓</span><span>检查本机环境与 KuroCat 状态，缺失时给出定制版下载地址。</span></li>
+            <li><span class="dot-icon dot-ai">✓</span><span>探测当前智能体绘图能力，自动选择“直接代画”或“定制提示词”。</span></li>
+            <li><span class="dot-icon dot-ai">✓</span><span>严格卡控“无手臂＋纯白底”构图，避免上桌后出现四只手。</span></li>
+            <li><span class="dot-icon dot-ai">✓</span><span>边缘泛洪抠图去白边，100% 保留眼白与白色衣物细节。</span></li>
+            <li><span class="dot-icon dot-ai">✓</span><span>自动测算肩关节、眼部遮挡坐标与衣服肤色配色写入 <span class="mono-inline">manifest.json</span>。</span></li>
+            <li><span class="dot-icon dot-ai">✓</span><span>写入 <span class="mono-inline">sprites/&lt;id&gt;/</span> 并热切换上桌（关掉 MCP 也可右键菜单点选）。</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Client compatibility -->
+    <section class="section">
+      <div class="section-head">
+        <h2>兼容任意主流 AI 客户端</h2>
+        <p>不挑工具：支持标准 Markdown 技能与本地 Python 脚本的智能体均可直接运行。</p>
+      </div>
+      <div class="client-grid">
+        <div class="client-box">
+          <strong>WorkBuddy <span class="pill-mini auto">支持直接代画</span></strong>
+          <p>装入技能后无需切换第三方生图工具，AI 收到照片或描述直接调用画图能力并完成打包。</p>
+        </div>
+        <div class="client-box">
+          <strong>Cherry Studio / Claude Code <span class="pill-mini auto">自动 / 引导双轨</span></strong>
+          <p>接入生图工具时自动生成，未接生图接口时自动输出完整无占位符即梦/豆包提示词。</p>
+        </div>
+        <div class="client-box">
+          <strong>Cursor / Codex / OpenCode <span class="pill-mini">零编译热换装</span></strong>
+          <p>完整支持本地 <span class="mono-inline">pack_sprites.py</span> 自检、预览与一键安装，开/关 MCP 均稳定工作。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Companion desktop app (Secondary) -->
+    <section class="section" id="runtime">
+      <div class="section-head">
+        <h2>配套桌面播放器（按需下载）</h2>
+        <p>技能跑通后，需要安装在支持「外部精灵包热加载」的 KuroCat 定制版桌宠里运行（也可先装技能，让 AI 提醒时再点这里下载）。</p>
+      </div>
+      <div class="runtime-card">
+        <div class="runtime-info">
+          <h3>KuroCat-IP · 零编译换装定制版 (`v5.1.9-ip.1`)</h3>
+          <p>
+            基于开源 MIT 协议项目 <a href="https://github.com/qianyiai/KuroCat" target="_blank" rel="noopener">qianyiai/KuroCat</a>（<a href="https://kurocat.org/" target="_blank" rel="noopener">kurocat.org</a>）二次开发衍生，新增外部 <span class="mono-inline">sprites/</span> 目录热加载器。普通用户可在设置菜单中自由开启或关闭「AI 任务联动 &amp; MCP」开关，打字跟手、隐私捂眼、换装完全独立运行。
+          </p>
+        </div>
+        <div class="btn-row">
+          <a class="btn btn-primary" href="https://github.com/duzhilei951/kurocat-ip/releases/download/v5.1.9-ip.1/KuroCat.exe" target="_blank" rel="noopener">⬇ 下载 Windows 免安装版</a>
+          <a class="btn btn-outline" href="https://github.com/duzhilei951/kurocat-ip/releases/tag/v5.1.9-ip.1" target="_blank" rel="noopener">Mac / Linux 全平台版本 ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section" id="faq">
+      <div class="section-head">
+        <h2>常见问题快速解答</h2>
+      </div>
+      <div class="faq-list">
+        <details open>
+          <summary>我完全不懂 Git、Rust、Python，真的能用起来吗？</summary>
+          <p>可以。你不需要下载源码自己编译，也不用手敲抠图脚本。把技能包放到 AI 客户端里，让 AI 先执行一次检查，它会自动告诉你从哪点一下下载 <code>KuroCat.exe</code>，之后只需要你发照片或说想要什么角色。</p>
+        </details>
+        <details>
+          <summary>我平时不用 AI 任务联动（MCP），可以关掉吗？</summary>
+          <p>可以随时在桌宠右键设置里关掉「AI 任务联动 &amp; MCP」开关。关掉后，AI 依然可以把你生成的角色文件夹写进 <code>sprites/&lt;id&gt;/</code>，你自己在桌宠右键菜单点选新角色一样能免重启切换。</p>
+        </details>
+        <details>
+          <summary>为什么生图时一直强调“不能画手臂”？</summary>
+          <p>因为你敲键盘和握鼠标时的左右双臂，是由 KuroCat 用矢量骨骼在最前面实时画出来的。如果底图自带手臂，就会变成“四条胳膊”。本技能里的提示词与预览检查专门帮大家避开这个坑。</p>
+        </details>
+        <details>
+          <summary>我也想把自己的工作流程封装成这样的 AI Skill，怎么入门？</summary>
+          <p>可以把仓库里的 <code>SKILL.md</code>、<code>references/</code> 和 <code>scripts/</code> 结构作为模板参考；只要具备明确步骤与输入输出检查标准的事情，都可以按「人提需求＋验收、AI 跑确定流水线」来设计你的专属 Skill。</p>
+        </details>
+      </div>
+    </section>
+
+    <footer>
+      <div>
+        <strong>kurocat-avatar-maker</strong> · Open Source AI Skill (MIT) ·
+        <a href="https://github.com/duzhilei951/kurocat-avatar-maker" target="_blank" rel="noopener">Skill 仓库</a> ·
+        <a href="https://github.com/duzhilei951/kurocat-ip" target="_blank" rel="noopener">定制桌宠仓库</a>
+      </div>
+      <div>
+        配套桌面端衍生自开源 MIT 项目 <a href="https://github.com/qianyiai/KuroCat" target="_blank" rel="noopener">qianyiai/KuroCat</a>（非官方仓库）
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      var btn = document.getElementById('btn-copy-prompt');
+      var box = document.getElementById('install-prompt');
+      var feedback = document.getElementById('copy-feedback');
+      if (!btn || !box) return;
+      btn.addEventListener('click', function () {
+        var text = box.textContent || '';
+        var done = function () {
+          if (feedback) {
+            feedback.classList.add('show');
+            setTimeout(function () { feedback.classList.remove('show'); }, 2600);
+          }
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done).catch(fallbackCopy);
+        } else {
+          fallbackCopy();
+        }
+        function fallbackCopy() {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); done(); } catch (e) {}
+          document.body.removeChild(ta);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
+

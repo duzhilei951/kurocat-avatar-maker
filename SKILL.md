@@ -1,0 +1,122 @@
+---
+name: kurocat-avatar-maker
+description: |
+  KuroCat 桌宠形象工坊（小白零门槛版）：把任意照片、宠物照、卡通原图或一句话想法，自动化制作成可直接在 KuroCat 桌宠上敲键盘、握鼠标、隐私捂眼的专属角色（零代码、零编译）。
+  即使用户完全不了解软件从哪下载、也不会写代码/提示词，只需安装本技能：AI 会自动检测本机环境与下载状态并引导安装定制版软件，随后智能适配当前智能体环境（有画图能力则直接代画无手臂多表情立绘；无画图能力则按用户描述定制免费生图提示词），最后自动抠白底保眼白、对齐肩眼、写入 `sprites/{id}/` 并热切换（关闭 MCP 也可右键直切）。
+  **当以下情况时使用此 Skill**：
+  (1) 用户说「帮我做个专属桌宠」「把这张照片/我家宠物/我的形象放到桌面上敲键盘」「刚装了这个技能，怎么开始做我的桌宠？」
+  (2) 用户只发来一张照片、一个文字描述，或几张生成好的表情图，想零门槛换掉 KuroCat 默认角色
+  (3) 用户想通过人机协同把任意形象快速做成无需 Rust/Node 编译的 `sprites/{id}/` 外部形象包或 3D 矢量猫皮肤
+  **不触发**：
+  - 用户明确要求修改 KuroCat 底层 Rust / TypeScript 源码
+  - 与桌宠无关的海报、PPT、长文排版或普通壁纸生图
+compatibility: Python 3.10+ (Pillow + NumPy) / Works with ANY AI Client (WorkBuddy, Cherry Studio, Claude Code, Cursor, etc.) / KuroCat-IP External Sprite Loader
+metadata:
+  version: "1.1.0"
+  display_name: KuroCat 桌宠形象工坊（小白零编译全兼容版）
+  display_name_en: KuroCat Avatar Maker (Universal Beginner-Friendly Edition)
+---
+
+# KuroCat 桌宠形象工坊｜零门槛人机协同指南
+
+> **核心理念（人机协同）**：做专属桌宠有一套固定工程步骤（出无手臂白底图 → 抠底保眼白 → 统一 `448×556` → 校准肩眼袖色 → 放入 `sprites/` 热加载）。**这套机械流程 100% 交给 AI，用户只负责两件事：① 丢需求（照片 / 一句话 / 现成图）；② 看预览图点头。**
+
+---
+
+## Stage 0 · 上手先检环境与主动引导（AI 自动执行，不让用户猜）
+
+收到任何做桌宠请求（哪怕用户只说「我想做一个自己的桌宠，但我啥都不懂」），**第一步先悄悄运行环境体检脚本**：
+
+```bash
+python "<skill_dir>/scripts/pack_sprites.py" --check-env
+```
+
+根据返回的 JSON 结果，对号入座主动回应（**绝不丢给小白一堆命令行参数**）：
+
+1. **检查软件是否就位（`kurocatInstalledBefore` / `mcpReachable`）**：
+   - 若用户本机尚未检测到 KuroCat：
+     立刻用通俗大白话告诉他先去下载定制版软件（无需编译，下载打开即用）：
+     - 发布主页（含最新安装包与技能说明）：`https://github.com/duzhilei951/kurocat-ip/releases/latest`
+     - Windows 免安装单文件直链：`https://github.com/duzhilei951/kurocat-ip/releases/download/v5.1.9-ip.1/KuroCat.exe`
+     - 并贴心说明：**「你可以顺手点击下载并打开 `KuroCat.exe`（基于开源 MIT 项目 `qianyiai/KuroCat` 衍生，支持随时在菜单开关 MCP，安全免费）；与此同时，把你的照片、想法或素材发给我，我先同步帮你把形象包做好！」**
+   - 若已检测到软件正在运行：直接告知「已检测到桌宠就绪，待会儿做好可以直接帮你换上去！」
+2. **检查依赖（`depsOk`）**：
+   - 若为 `false`，直接替用户执行 `installDepsCmd`（`pip install pillow numpy`），或提示用户确认后一键安装。
+
+---
+
+## Stage 1 · 零门槛接需求与智能体生图兼容路由
+
+不要逼用户回答「`armStyle` 选什么」「做 2x2 还是 5 张」「怎么抠图」这类技术问题！
+**用户只要给出以下任意 1 种输入即可开跑**，其余字段（如角色 ID、英文标识、袖子款式）由 AI 根据画面自动推断：
+
+| 用户给的输入 | AI 的判断与自动路线 |
+|---|---|
+| **情况 A：发了做好的 `2x2` / `3x2` 宫格或 4~5 张独立表情图** | 直接进入 **Stage 2**（脚本拆图、抠图、归一化、出预览）。 |
+| **情况 B：只发了 1 张生活照 / 自拍 / 宠物照 / 卡通图** | **千万不要把原始生活照直接当精灵图硬塞进脚本！**先走下方「生图兼容探测」把它变成**纯白底、无手臂 Q 版半身多表情图**。 |
+| **情况 C：什么图都没有，只给了一句话描述**（例如「做个戴眼镜穿黑卫衣的短发男孩」） | 同样走下方「生图兼容探测」，按这句话直接生成角色图，或问用户要不要补充穿搭/配色细节（最多问 1 句）。 |
+| **情况 D：不想画图，只想立刻改个可爱小猫/藏狐/卡皮巴拉** | 走 **轻量 3D 矢量路线**：直接按外貌构造 JSON，通过 KuroCat MCP `upsert_cat` 秒级上屏（零图片）。 |
+
+### 🌟 多智能体生图能力兼容协议（关键！）
+
+当需要从「照片」或「文字描述」创作标准底图（Stage 1）时，**按当前 AI 客户端的实际能力自动切换策略**：
+
+1. **优先轨道｜如果当前智能体具备生图能力**（例如 **WorkBuddy 内置画图工具**、工作区 `image-engine`、Cherry Studio / Claude / Cursor 中已接入的生图 MCP / 图像生成工具）：
+   - **直接由你（AI）动手帮用户画，绝不推给用户自己去第三方网站折腾！**
+   - 有用户参考图时：以参考图为主体垫图，生成一张 **2×2 四宫格（或先定妆 `idle` 再依次改 `blink` / `shy` / `happy` / `cross`）**。
+   - **出图生图自审（必守 2 条铁律）**：
+     1. **必须无手臂（Armless）**：齐胸/齐腰正面半身，双肩干净截断收束，**绝对不能出现左右胳膊或手掌**（否则上桌后与程序实时渲染的机械/矢量双手打架变成“四只手”）。
+     2. **纯白背景（`#FFFFFF`）+ 无网格边框**：宫格之间留足纯白空隙，不画分割线、气泡或文字，方便脚本自动拆图与保护眼白/白衣完好无损。
+   - 画完后你亲自看一眼生成结果：如果仍带了明显手臂或背景太杂，主动调整提示词重画一次，直到干净满意再交给用户确认或直接进入 Stage 2！
+
+2. **保底轨道｜如果当前智能体纯文本、没有任何生图工具/API**：
+   - 不要扔给用户一个带 `{角色描述}` 占位符的半成品模板！
+   - 立刻阅读 [references/prompt-templates.md](references/prompt-templates.md)，**结合用户刚刚发的照片外貌细节或文字描述，替他写好一段 100% 可直接复制的专属中文提示词**，告诉他去 **即梦 / 豆包 / ChatGPT / Gemini**（均可免费出图）粘贴＋上传照片生成一张 `2x2` 四宫格，下载后直接拖回对话框就行。
+
+---
+
+## Stage 2 · 自动化抠底、对齐、校准与视觉门禁
+
+拿到纯白底无手臂角色图（单张 / 多张 / 宫格）后，AI 自动完成全部技术处理：
+
+### 1. 自动推断配置（无需让用户手写 JSON）
+- `armStyle`：观察角色穿着自动匹配——T 恤/夏装选 `short_sleeve`、条纹衫/背带裤选 `striped_overall`、纯色卫衣/外套/毛衣选 `solid_sleeve`、水手服选 `sailor`、毛绒宠物选 `paw`。
+- `liveEyesEnabled`：默认保持 `false`（100% 保留原图灵动大眼 + 多表情切换，绝不出现错位漂浮眼珠）。
+
+### 2. 一键打包与锚点可视化预览
+
+- **宫格图模式（如 2×2 四宫格）**：
+```bash
+python "<skill_dir>/scripts/pack_sprites.py" --id "<auto_id>" --name "<角色名>" --arm-style "<style>" --grid "2x2" --grid-order "idle,blink,shy,happy" --sheet "<sheet_path>" --out "<work_dir>/<auto_id>" --preview-sheet
+```
+- **独立文件模式（1~5 张均可，缺哪张都会自动回退 `idle`）**：
+```bash
+python "<skill_dir>/scripts/pack_sprites.py" --id "<auto_id>" --name "<角色名>" --arm-style "<style>" --idle "<idle_path>" [--blink ...] [--shy ...] [--happy ...] [--cross ...] --out "<work_dir>/<auto_id>" --preview-sheet
+```
+
+### 3. ⚠️ 交付前强制视觉验收（看 `preview_sheet.png`！）
+运行完后，**你必须亲自读取检查 `preview_sheet.png`** 并向用户展示关键确认点：
+1. 背景是否已透明干净，人物眼白与白色衣物是否完好无空洞；
+2. 画幅内是否干净无多余原始手臂；
+3. 红色十字（`shL`/`shR`）是否落在肩膀两侧、蓝色十字（`eyeL`/`eyeR`）是否贴近双眼高度（大头 Q 版娃娃若十字偏高，立即追加 `--eye-y 0.45 --sh-y 0.65` 重跑一次即可对齐！）。
+
+---
+
+## Stage 3 · 一键装入桌宠并完成切换（MCP 开关全兼容）
+
+确认无误后，执行一键落盘与激活：
+
+```bash
+python "<skill_dir>/scripts/pack_sprites.py" ... --install --activate
+```
+
+- 脚本会自动写入本机 KuroCat 目录（Windows 为 `%APPDATA%\kuro-cat-pet\sprites\<id>\`，macOS 为 `~/Library/Application Support/kuro-cat-pet/sprites/<id>/`，Linux 为 `~/.config/kuro-cat-pet/sprites/<id>/`）。
+- **如果本机已开启 MCP**（默认开启）：脚本返回 `status: "reloaded"`，桌面软件**不重启直接热切换**成新形象！
+- **如果用户手动关闭了 MCP 开关，或暂未运行桌宠**：脚本返回 `status: "installed_manual_switch"` 且文件已就绪——此时只需温柔提醒用户：**「形象包已经放到位啦！打开（或右键点击）桌宠的设置菜单，直接点选你的新形象卡片就能立刻上桌，全程不用重启也不用编译！」**
+
+---
+
+## 参考资料按需加载
+- 免费出图参考词库与防废片技巧：[references/prompt-templates.md](references/prompt-templates.md)
+- `manifest.json` 锚点微调与配色全字段表：[references/manifest-schema.md](references/manifest-schema.md)
+- 自动化打包测试集：[evals/evals.json](evals/evals.json)
