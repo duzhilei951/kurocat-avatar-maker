@@ -165,7 +165,7 @@ def remove_exterior_background(img: Image.Image, bg_mode: str = "auto", toleranc
     ImageDraw.floodfill(mask_rgb, (0, 0), (128, 0, 0), thresh=0)
     exterior = np.array(mask_rgb, dtype=np.uint8)[1:-1, 1:-1, 0] == 128
 
-    # Soft 1px fringe cleanup on subject pixels directly bordering exterior background
+    # Soft 1-2px fringe cleanup on subject pixels directly bordering exterior background
     ext_u8 = exterior.astype(np.uint8)
     adj = np.zeros((h, w), dtype=bool)
     adj[1:, :] |= ext_u8[:-1, :] > 0
@@ -173,6 +173,14 @@ def remove_exterior_background(img: Image.Image, bg_mode: str = "auto", toleranc
     adj[:, 1:] |= ext_u8[:, :-1] > 0
     adj[:, :-1] |= ext_u8[:, 1:] > 0
     fringe = adj & (~exterior)
+
+    adj2 = np.zeros((h, w), dtype=bool)
+    fringe_u8 = fringe.astype(np.uint8)
+    adj2[1:, :] |= fringe_u8[:-1, :] > 0
+    adj2[:-1, :] |= fringe_u8[1:, :] > 0
+    adj2[:, 1:] |= fringe_u8[:, :-1] > 0
+    adj2[:, :-1] |= fringe_u8[:, 1:] > 0
+    fringe2 = (adj2 & (~exterior) & (~fringe))
 
     out = arr.astype(np.float32)
     out[exterior, 3] = 0.0
@@ -186,6 +194,20 @@ def remove_exterior_background(img: Image.Image, bg_mode: str = "auto", toleranc
         decontam = (rgb[soft_zone] - bg_rgb * (1.0 - safe_a)) / safe_a
         out[soft_zone, :3] = np.clip(decontam, 0.0, 255.0)
         out[soft_zone, 3] = np.minimum(out[soft_zone, 3], new_a * 255.0)
+
+    # Extra dark-wallpaper defringe on bright low-chroma AA pixels strictly within 1-2px of exterior
+    if float(np.mean(bg_rgb)) > 200.0:
+        luma = out[:, :, 0] * 0.299 + out[:, :, 1] * 0.587 + out[:, :, 2] * 0.114
+        chroma = np.max(out[:, :, :3], axis=2) - np.min(out[:, :, :3], axis=2)
+        aa_halo = (luma > 105.0) & (chroma < 45.0) & (dist_full < tolerance * 3.2)
+        ring1 = fringe & aa_halo
+        ring2 = fringe2 & aa_halo
+        if np.any(ring1):
+            out[ring1, :3] = np.clip(out[ring1, :3] * 0.55, 0.0, 255.0)
+            out[ring1, 3] = np.minimum(out[ring1, 3], out[ring1, 3] * 0.72)
+        if np.any(ring2):
+            out[ring2, :3] = np.clip(out[ring2, :3] * 0.78, 0.0, 255.0)
+            out[ring2, 3] = np.minimum(out[ring2, 3], out[ring2, 3] * 0.88)
 
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), mode="RGBA")
 
@@ -295,7 +317,9 @@ def sample_median_color(
         return None
     if bright_skin_only:
         luma = opaque[:, 0] * 0.299 + opaque[:, 1] * 0.587 + opaque[:, 2] * 0.114
-        warm = (opaque[:, 0] >= opaque[:, 2]) & (luma >= 165) & (luma <= 248)
+        r_i16 = opaque[:, 0].astype(np.int16)
+        b_i16 = opaque[:, 2].astype(np.int16)
+        warm = (opaque[:, 0] > opaque[:, 1]) & ((r_i16 - b_i16) >= 8) & (luma >= 150) & (luma <= 248)
         candidates = opaque[warm]
         if len(candidates) >= 12:
             opaque = candidates
@@ -309,11 +333,50 @@ def sample_median_color(
     return int(med[0]), int(med[1]), int(med[2])
 
 
+def sample_outline_color(arr: np.ndarray) -> Optional[Tuple[int, int, int]]:
+    """Sample dominant dark lineart/outline RGB inside the subject so hand outlines match sprite ink."""
+    h, w = arr.shape[:2]
+    region = arr[int(h * 0.15) : int(h * 0.88), int(w * 0.18) : int(w * 0.82)]
+    opaque = region[region[:, :, 3] > 200][:, :3]
+    if len(opaque) < 40:
+        return None
+    luma = opaque[:, 0] * 0.299 + opaque[:, 1] * 0.587 + opaque[:, 2] * 0.114
+    dark = opaque[(luma >= 12.0) & (luma <= 95.0)]
+    if len(dark) < 24:
+        return None
+    med = np.median(dark, axis=0)
+    return int(med[0]), int(med[1]), int(med[2])
+
+
+def detect_tall_headgear_offset(arr: np.ndarray, y_min: int, sub_h: int) -> float:
+    """Detect narrow twin-peak / tall ears or long hats at top 20% so eye_y shifts down onto the face."""
+    h, _ = arr.shape[:2]
+    mid_spans: List[int] = []
+    for f in (0.30, 0.36, 0.42):
+        ry = int(clamp(y_min + sub_h * f, 0, h - 1))
+        xs = np.where(arr[ry, :, 3] > 40)[0]
+        if len(xs) > 4:
+            mid_spans.append(int(xs.max() - xs.min()))
+    top_spans: List[int] = []
+    for f in (0.06, 0.12, 0.18):
+        ry = int(clamp(y_min + sub_h * f, 0, h - 1))
+        xs = np.where(arr[ry, :, 3] > 40)[0]
+        if len(xs) > 2:
+            top_spans.append(int(xs.max() - xs.min()))
+    if not mid_spans or not top_spans:
+        return 0.0
+    head_max = max(mid_spans)
+    top_avg = sum(top_spans) / len(top_spans)
+    if head_max > 24 and top_avg <= head_max * 0.58:
+        return 0.14
+    return 0.0
+
+
 def detect_auto_shoulder_fraction(arr: np.ndarray, y_min: int, sub_h: int) -> float:
     """Estimate shoulder vertical fraction inside subject bbox; detects neck pinch when hair doesn't hide it."""
     h, _ = arr.shape[:2]
     head_spans: List[int] = []
-    for f in (0.22, 0.28, 0.34, 0.40, 0.45):
+    for f in (0.24, 0.30, 0.36, 0.42, 0.48):
         ry = int(clamp(y_min + sub_h * f, 0, h - 1))
         xs = np.where(arr[ry, :, 3] > 40)[0]
         if len(xs) > 4:
@@ -324,7 +387,7 @@ def detect_auto_shoulder_fraction(arr: np.ndarray, y_min: int, sub_h: int) -> fl
     head_max = max(head_spans)
     best_span = head_max
     best_f = 0.59
-    for step in range(44, 73, 2):
+    for step in range(44, 85, 2):
         f = step / 100.0
         ry = int(clamp(y_min + sub_h * f, 0, h - 1))
         xs = np.where(arr[ry, :, 3] > 40)[0]
@@ -337,7 +400,7 @@ def detect_auto_shoulder_fraction(arr: np.ndarray, y_min: int, sub_h: int) -> fl
 
     if head_max > 20 and best_span <= head_max * 0.68:
         # Place shoulders slightly below the narrowest neck/chin pinch
-        return clamp(best_f + 0.075, 0.50, 0.76)
+        return clamp(best_f + 0.075, 0.50, 0.85)
     return 0.59
 
 
@@ -366,13 +429,15 @@ def calibrate_manifest(
             cx = clamp((left_x + right_x) * 0.5, 0.44, 0.56)
         else:
             cx, sh_dx = 0.50, args.sh_dx
-        sh_y = clamp(sh_y_px / h, 0.44, 0.76)
+        sh_y = clamp(sh_y_px / h, 0.44, 0.85)
+        tall_offset = detect_tall_headgear_offset(arr, y_min, sub_h)
     else:
         top_norm_y = 0.08
         bottom_norm_y = 0.96
         sub_h = int(h * 0.88)
         cx, sh_dx = 0.50, args.sh_dx
         sh_y = args.sh_y if args.sh_y is not None else 0.59
+        tall_offset = 0.0
 
     if args.sh_dx_override is not None:
         sh_dx = args.sh_dx_override
@@ -383,8 +448,10 @@ def calibrate_manifest(
     if args.eye_y is not None:
         eye_y = clamp(args.eye_y, 0.22, 0.58)
     else:
-        # Auto eye line near 40% inside actual subject height (aligned to upper-anchored head)
-        eye_y = clamp(top_norm_y + (sub_h / h) * 0.40, 0.25, 0.56)
+        # Auto eye line near 40% inside effective head/body height (compensates tall ears / long hats)
+        eff_top = top_norm_y + (sub_h / h) * tall_offset
+        eff_h = max(0.20, (sub_h / h) * (1.0 - tall_offset))
+        eye_y = clamp(eff_top + eff_h * 0.40, 0.25, 0.58)
     eye_l = [round(cx - 0.09, 3), round(eye_y, 3)]
     eye_r = [round(cx + 0.09, 3), round(eye_y, 3)]
     cheeks = [
@@ -395,7 +462,7 @@ def calibrate_manifest(
     draw_w = round(clamp(args.draw_w if args.draw_w is not None else 250.0, 180.0, 320.0), 1)
     draw_h = draw_w * (278.0 / 224.0)
     if args.base_char_y is not None:
-        base_char_y = round(clamp(args.base_char_y, 330.0, 430.0), 1)
+        base_char_y = round(clamp(args.base_char_y, 320.0, 430.0), 1)
     else:
         # Keep shoulders >= 37px above MacBook keyboard top (y=309) & >= 44px above 65% top (y=316)
         # while keeping character bottom >= y=326 behind keyboard so it never floats with a gap.
@@ -405,7 +472,7 @@ def calibrate_manifest(
             base_char_y = clamp(min(388.0, max_base_for_shoulders - 4.0), min_base_for_bottom, max_base_for_shoulders)
         else:
             base_char_y = min_base_for_bottom
-        base_char_y = round(clamp(base_char_y, 330.0, 428.0), 1)
+        base_char_y = round(clamp(base_char_y, 320.0, 428.0), 1)
 
     sample_y0 = clamp(sh_y + 0.03, 0.48, 0.85)
     sample_y1 = clamp(max(sample_y0 + 0.14, bottom_norm_y - 0.04), sample_y0 + 0.06, 0.96)
@@ -413,15 +480,24 @@ def calibrate_manifest(
     skin_y1 = clamp(eye_y + 0.12, skin_y0 + 0.08, 0.68)
     sampled_sleeve = sample_median_color(arr, 0.34, 0.66, sample_y0, sample_y1, bright_skin_only=False) or (104, 143, 186)
     sampled_skin = sample_median_color(arr, 0.42, 0.58, skin_y0, skin_y1, bright_skin_only=True) or (251, 208, 180)
+    sampled_outline = sample_outline_color(arr)
 
     sleeve_hex = args.sleeve_color or rgb_to_hex(sampled_sleeve)
     sleeve_cuff_hex = args.sleeve_cuff_color or rgb_to_hex(mix_rgb(sampled_sleeve, (255, 255, 255), 0.22))
-    sleeve_outline_hex = rgb_to_hex(mix_rgb(sampled_sleeve, (18, 22, 34), 0.58))
+    sleeve_outline_hex = rgb_to_hex(
+        mix_rgb(sampled_outline, mix_rgb(sampled_sleeve, (18, 22, 34), 0.58), 0.35)
+        if sampled_outline
+        else mix_rgb(sampled_sleeve, (18, 22, 34), 0.58)
+    )
 
     skin_hex = args.skin_color or rgb_to_hex(sampled_skin)
     skin_hi_hex = rgb_to_hex(mix_rgb(sampled_skin, (255, 255, 255), 0.48))
     skin_lo_hex = rgb_to_hex(mix_rgb(sampled_skin, (140, 82, 58), 0.28))
-    skin_outline_hex = rgb_to_hex(mix_rgb(sampled_skin, (60, 34, 24), 0.56))
+    skin_outline_hex = rgb_to_hex(
+        mix_rgb(sampled_outline, mix_rgb(sampled_skin, (60, 34, 24), 0.56), 0.35)
+        if sampled_outline
+        else mix_rgb(sampled_skin, (60, 34, 24), 0.56)
+    )
 
     accent_hex = args.accent_color or sleeve_hex
     accent_side_hex = args.accent_side_color or sleeve_outline_hex
@@ -455,6 +531,10 @@ def calibrate_manifest(
         "baseCharY": base_char_y,
         "liveEyesEnabled": False,
     }
+    if args.arm_width_scale is not None:
+        manifest["armWidthScale"] = round(clamp(args.arm_width_scale, 0.65, 1.45), 2)
+    if args.outline_width is not None:
+        manifest["outlineWidth"] = round(clamp(args.outline_width, 1.0, 3.5), 2)
 
     if args.eyes_json:
         eyes_data = json.loads(Path(args.eyes_json).read_text(encoding="utf-8"))
@@ -633,9 +713,11 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     p.add_argument("--tolerance", type=float, default=38.0, help="Background color distance tolerance")
     p.add_argument(
         "--arm-style",
-        choices=["short_sleeve", "striped_overall", "solid_sleeve", "sailor", "paw"],
+        choices=["short_sleeve", "paw_only", "striped_overall", "solid_sleeve", "sailor", "paw"],
         default="short_sleeve",
     )
+    p.add_argument("--arm-width-scale", type=float, default=None, help="Optional hand/arm width scale (0.65..1.45)")
+    p.add_argument("--outline-width", type=float, default=None, help="Optional hand/arm outline width (1.0..3.5)")
     p.add_argument("--sleeve-color", help="Override sleeve CSS color (e.g. #688fba)")
     p.add_argument("--sleeve-stripe-color", help="Override stripe/pad CSS color")
     p.add_argument("--sleeve-cuff-color", help="Override cuff CSS color")
@@ -651,7 +733,7 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     p.add_argument("--sh-dx-override", type=float, default=None, help="Force exact half shoulder width fraction")
     p.add_argument("--eye-y", type=float, default=None, help="Eye cover anchor vertical canvas fraction (auto if omitted)")
     p.add_argument("--draw-w", type=float, default=None, help="Logical stage width (180..320, default 250)")
-    p.add_argument("--base-char-y", type=float, default=None, help="Stage baseline Y (330..430, auto-calibrated if omitted)")
+    p.add_argument("--base-char-y", type=float, default=None, help="Stage baseline Y (320..430, auto-calibrated if omitted)")
     p.add_argument("--eyes-json", help="Optional JSON file containing custom 224x278 Live2D eyes[] polygons")
 
     # Extras
